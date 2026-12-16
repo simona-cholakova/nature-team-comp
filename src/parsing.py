@@ -2,7 +2,14 @@
 
 import re
 
-_FINAL = re.compile(r"FINAL:\s*\$?\s*(-?[\d,]*\.?\d+)") #extracts the final numerical answer from the model's output
+#The FINAL label as models actually write it, not only the exact "FINAL: ":
+#any letter case ("Final:"), markdown around the label or the value ("**FINAL:** 4", "**Final: 3**",
+#"__FINAL__:", "`FINAL: B`") and a bracket before the value ("FINAL: <5>", "[18]", "(c)").
+#It must not be the end of a longer word, so "semifinal:" is not a label.
+_MARKUP = r"[*_`]*"
+_LABEL = rf"(?<![A-Za-z0-9])FINAL{_MARKUP}\s*:\s*{_MARKUP}\s*[<\[(]?\s*"
+
+_FINAL = re.compile(_LABEL + r"\$?\s*(-?[\d,]*\.?\d+)", re.I) #extracts the final numerical answer from the model's output
 
 def parse_final_numeric(text: str) -> str | None:
     """Extract the FINAL answer and canonicalize to an integer string."""
@@ -23,7 +30,9 @@ def truncate_report(text: str, max_tokens: int = 120) -> str:
 
 
 
-_FINAL_MCQ = re.compile(r"FINAL:\s*[\(\[<]?\s*([A-Da-d])\b") #extracts the final option letter from the model's output
+#extracts the final option letter from the model's output. A letter followed by ", <capital letter>"
+#is an echo of the template line "FINAL: <A, B, C, or D>", not an answer, so that match is skipped
+_FINAL_MCQ = re.compile(_LABEL + r"([A-D])\b(?!(?-i:\s*,\s*[A-D]\b))", re.I)
 
 def parse_final_mcq(text: str) -> str | None:
     """Extract the FINAL answer and canonicalize to an option letter A-D."""
