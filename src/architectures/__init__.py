@@ -12,3 +12,16 @@ ARCHITECTURES = {
     "cascading_chain": cascading_chain.run,
     "diamond": diamond.run,
 }
+
+#each architecture's shape as data: build(n) -> Team, no model calls
+BUILDERS = {name: module.build for name, module in {
+    "star": star,
+    "single": single,
+    "persona_star": persona_star,
+    "proposer_critic": proposer_critic,
+    "tournament": tournament,
+    "tree": tree,
+    "chain": chain,
+    "cascading_chain": cascading_chain,
+    "diamond": diamond,
+}.items()}

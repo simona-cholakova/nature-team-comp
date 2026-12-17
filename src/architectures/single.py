@@ -1,7 +1,11 @@
 from src.common import make_seed
 from src.llm import call_llm
 from src.contracts import Contract, NUMERIC
+from src.team import Node, Team
 
+def build(n: int) -> Team:
+    """Single worker baseline: always one call, logged as n=1 whatever n is asked for."""
+    return Team("single", 1, [Node("w0", "worker", stage="generate", final=True, seed_key=("worker", 0))])
 
 def run(question: str, n: int, item_id: str, run_id: int = 0,
         base_seed: int = 42, contract: Contract = NUMERIC) -> dict:

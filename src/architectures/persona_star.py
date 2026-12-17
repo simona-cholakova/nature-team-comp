@@ -1,7 +1,15 @@
 from src.common import make_seed, call_many, format_reports
 from src.llm import call_llm
 from src.contracts import Contract, NUMERIC
+from src.team import Node, Team
 
+def build(n: int) -> Team:
+    """Persona-Star: Star's graph, but worker i gets persona i (wrapping around the persona list)."""
+    assert n >= 2, "Persona-Star needs at least 1 worker + 1 manager"
+    workers = [Node(f"w{i}", "worker", stage="generate", params={"persona": i}, seed_key=("worker", i))
+               for i in range(n - 1)]
+    manager = Node("manager", "manager", reads=[w.id for w in workers], final=True, seed_key=("manager", 0))
+    return Team("persona_star", n, workers + [manager])
 def run(question: str, n: int, item_id: str, run_id: int = 0,
         base_seed: int = 42, contract: Contract = NUMERIC) -> dict:
     """Persona-Star: same graph and manager as Star; worker i gets persona i mod 6."""
