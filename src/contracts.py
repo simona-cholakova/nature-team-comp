@@ -6,8 +6,10 @@ from typing import Callable
 
 from src import prompts as P
 from src.code_eval import passes
+from src.common import format_reports
 from src.parsing import (parse_final_numeric, parse_final_mcq, parse_final_code,
                          truncate_report, truncate_code_report)
+from src.team import Node
 
 def exact_match(answer: str | None, item: dict) -> bool:
     """QA scoring: the canonical answer string equals the gold one."""
@@ -36,6 +38,31 @@ class Contract:
     def clip(self, report: str) -> str:
         """Truncate one parent report to this contract's cap."""
         return self.truncate(report, self.report_tokens)
+
+    def prompt_for(self, node: Node, question: str, parents: list[str]) -> str:
+        """The prompt for one node of a team: the template of its role, filled with the question,
+           the outputs of the nodes it reads (`parents`, in node.reads order) and its params."""
+        if len(parents) != len(node.reads):
+            raise ValueError(f"node {node.id!r} reads {len(node.reads)} node(s) but got {len(parents)} output(s)")
+
+        if node.role == "worker" and "persona" in node.params:
+            #a persona worker: its leading directive, then the plain answer format
+            _, directive = self.personas[node.params["persona"] % len(self.personas)]
+            return directive + "\n" + self.worker_format.format(question=question)
+
+        values = dict(node.params, question=question) #params fill extra slots, e.g. a planner's i_one_indexed
+        if node.role == "critic":
+            values["proposal"] = self.clip(parents[0]) #its one proposal, without a "Report 1:" label
+        elif node.role == "manager":
+            values.update(m=len(parents), reports=format_reports(parents, self))
+        elif parents: #synthesizer, refiner, duelist, plan_solver
+            values.update(b=len(parents), workers=format_reports(parents, self))
+
+        try:
+            return getattr(self, node.role).format(**values) #the template field is named after the role
+        except KeyError as missing:
+            raise ValueError(f"node {node.id!r} ({node.role}) needs the prompt value {missing.args[0]!r}: "
+                             f"add it to the node's params") from None
 
 #integer answers: GSM8K, GSMHard
 NUMERIC = Contract(
