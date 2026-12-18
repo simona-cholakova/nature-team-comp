@@ -12,7 +12,7 @@ def build_chain(n: int, window: int, name: str) -> Team:
         seen = [nd.id for nd in nodes[-window:]]
         nodes.append(Node(f"ref{i}", "refiner", reads=seen, seed_key=("refiner", i)))
     nodes.append(Node("manager", "manager", reads=[nd.id for nd in nodes], final=True, seed_key=("manager", 0)))
-    return Team(name, n, nodes)
+    return Team(name, n, nodes, log_roles=["refiner"])
 
 def build(n: int) -> Team:
     """Chain: each refiner sees only the immediately preceding report."""

@@ -30,7 +30,7 @@ def build(n: int) -> Team:
     synths = [Node(f"syn{i}", "synthesizer", reads=g, seed_key=("synthesizer", i)) for i, g in enumerate(groups)]
 
     manager = Node("manager", "manager", reads=[s.id for s in synths] + orphans, final=True, seed_key=("manager", 0))
-    return Team("tree", n, workers + synths + [manager])
+    return Team("tree", n, workers + synths + [manager], log_roles=["synthesizer"])
 
 def run(question: str, n: int, item_id: str, run_id: int = 0,
         base_seed: int = 42, contract: Contract = NUMERIC) -> dict:

@@ -107,6 +107,11 @@ def test_broken_teams_are_rejected(make_nodes, budget, message):
         Team("t", budget, make_nodes())
     assert message in str(err.value)
 
+@pytest.mark.parametrize("role", ["critique", "worker"])
+def test_log_roles_must_be_known_and_not_worker(role):
+    with pytest.raises(TeamError, match=f"log role '{role}' must be a role other than worker"):
+        Team("t", 3, star(), log_roles=[role])
+
 def test_empty_team_is_rejected():
     with pytest.raises(TeamError, match="has no nodes"):
         Team("t", 3, [])

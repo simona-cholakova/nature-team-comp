@@ -47,9 +47,12 @@ class Team:
     name: str                #logged as the row's "architecture" and part of every seed
     budget: int              #the requested N: logged as the row's "n" and part of every seed
     nodes: tuple[Node, ...]  #in a fixed order: proposals are logged in this order
+    log_roles: tuple[str, ...] = () #roles whose outputs get their own list in the result row
+                                    #(critic -> critic_outputs), kept even when this N has none
 
     def __post_init__(self):
         object.__setattr__(self, "nodes", tuple(self.nodes))
+        object.__setattr__(self, "log_roles", tuple(self.log_roles))
         self.validate()
 
     @property
@@ -125,6 +128,10 @@ class Team:
         for nd in self.nodes:
             if not nd.final and nd.id not in read:
                 errors.append(f"node {nd.id!r} is never read and is not final, so its call would be wasted")
+
+        for role in self.log_roles:
+            if role not in ROLES or role == "worker": #proposals are always logged, as worker_outputs
+                errors.append(f"log role {role!r} must be a role other than worker")
 
         seed_keys = [nd.seed_key for nd in self.nodes]
         for dup in sorted({k for k in seed_keys if seed_keys.count(k) > 1}, key=str):

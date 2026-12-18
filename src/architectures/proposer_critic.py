@@ -14,7 +14,7 @@ def build(n: int) -> Team:
     #the manager reads the critiques first, then the unpaired proposal, if any
     manager = Node("manager", "manager", reads=[c.id for c in critics] + [w.id for w in workers[n_pairs:]],
                    final=True, seed_key=("manager", 0))
-    return Team("proposer_critic", n, workers + critics + [manager])
+    return Team("proposer_critic", n, workers + critics + [manager], log_roles=["critic"])
 def run(question: str, n: int, item_id: str, run_id: int = 0,
         base_seed: int = 42, contract: Contract = NUMERIC) -> dict:
     """Run the Proposer-Critic architecture on one question.

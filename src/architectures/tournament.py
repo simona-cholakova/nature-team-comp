@@ -27,7 +27,7 @@ def build(n: int) -> Team:
 
     #with n=2/3 there are no duels: the manager reads the lone worker
     nodes.append(Node("manager", "manager", reads=current, final=True, seed_key=("manager", 0)))
-    return Team("tournament", n, nodes)
+    return Team("tournament", n, nodes, log_roles=["duelist"])
 def run(question: str, n: int, item_id: str, run_id: int = 0,
         base_seed: int = 42, contract: Contract = NUMERIC) -> dict:
     """Run the Tournament architecture on one question.

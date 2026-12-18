@@ -16,7 +16,7 @@ def build(n: int) -> Team:
                     seed_key=("solver", i))
                for i in range(n - n_planners - 1)]
     manager = Node("manager", "manager", reads=[s.id for s in solvers], final=True, seed_key=("manager", 0))
-    return Team("diamond", n, planners + solvers + [manager])
+    return Team("diamond", n, planners + solvers + [manager], log_roles=["planner"])
 def run(question: str, n: int, item_id: str, run_id: int = 0,
         base_seed: int = 42, contract: Contract = NUMERIC) -> dict:
     """Run the Diamond architecture on one question.
