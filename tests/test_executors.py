@@ -1,25 +1,22 @@
-"""SingleCallExecutor makes exactly the model call the old architectures make for a node,
-and returns the output with its parsed answer. No model needed."""
+"""SingleCallExecutor runs a node as one model call under the contract's token cap and returns
+the output with its parsed answer. No model needed."""
 import pytest
 
 import src.executors
-from src.architectures import ARCHITECTURES
 from src.contracts import NUMERIC
 from src.executors import NodeResult, SingleCallExecutor
-from tests.golden_snapshot import CONTRACTS, QUESTIONS, fake_model, fake_reply
+from tests.golden_snapshot import CONTRACTS, fake_model, fake_reply
 
 @pytest.mark.parametrize("contract_name", list(CONTRACTS))
-def test_same_call_as_the_old_code(contract_name):
-    contract, question = CONTRACTS[contract_name], QUESTIONS[contract_name]
-    with fake_model() as old: #a worker call and a manager call
-        ARCHITECTURES["star"](question, 2, "item", contract=contract)
-
-    for prompt, params in old:
-        with fake_model() as new:
-            result = SingleCallExecutor().run(prompt, params["seed"], contract)
-        assert new == [(prompt, params)] #one call: same prompt, seed, max_tokens, temperature, top_p
-        expected = fake_reply(prompt, params["seed"])
-        assert result == NodeResult(output=expected, answer=contract.parse(expected))
+def test_one_call_with_the_seed_and_the_contracts_token_cap(contract_name):
+    contract = CONTRACTS[contract_name]
+    with fake_model() as log:
+        result = SingleCallExecutor().run("the prompt", 123, contract)
+    [(prompt, params)] = log #exactly one call
+    assert prompt == "the prompt"
+    assert params["seed"] == 123 and params["max_tokens"] == contract.max_tokens #1024, code 2048
+    expected = fake_reply("the prompt", 123)
+    assert result == NodeResult(output=expected, answer=contract.parse(expected))
 
 def test_one_call_per_node(calls):
     result = SingleCallExecutor().run("the prompt", 123, NUMERIC)

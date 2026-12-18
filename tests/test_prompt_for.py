@@ -1,35 +1,9 @@
-"""contract.prompt_for builds, for every node of every team, exactly the prompt the old run()
-sends: character for character, for every architecture, N from 2 to 30 and every contract.
-No model needed."""
+"""contract.prompt_for: the edge cases. That it builds every architecture's prompts exactly as
+before the refactor is checked by tests/test_golden.py. No model needed."""
 import pytest
 
-from src.architectures import ARCHITECTURES, BUILDERS
-from src.common import make_seed
 from src.contracts import NUMERIC
 from src.team import Node
-from tests.golden_snapshot import CONTRACTS, QUESTIONS, fake_model, fake_reply
-
-def budgets_for(arch: str) -> list[int]:
-    return [n for n in range(2, 31) if not (arch == "diamond" and n < 3)]
-
-@pytest.mark.parametrize("contract_name", list(CONTRACTS))
-@pytest.mark.parametrize("arch", list(BUILDERS))
-def test_prompt_for_reproduces_run(arch, contract_name):
-    contract, question = CONTRACTS[contract_name], QUESTIONS[contract_name]
-    for n in budgets_for(arch):
-        with fake_model() as log:
-            ARCHITECTURES[arch](question, n, "item", contract=contract)
-        sent = {params["seed"]: prompt for prompt, params in log} #what the old code sent, by seed
-
-        #walk the team level by level, as the runner will, feeding each node its parents' fake outputs
-        team = BUILDERS[arch](n)
-        outputs = {}
-        for level in team.levels():
-            for nd in level:
-                seed = make_seed(42, 0, team.budget, team.name, "item", *nd.seed_key)
-                prompt = contract.prompt_for(nd, question, [outputs[p] for p in nd.reads])
-                assert prompt == sent[seed], f"{arch} N={n} {contract_name} {nd.id}"
-                outputs[nd.id] = fake_reply(prompt, seed)
 
 def test_persona_wraps_around_the_list():
     first = Node("a", "worker", stage="generate", params={"persona": 0})
