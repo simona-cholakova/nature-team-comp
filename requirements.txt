@@ -2,3 +2,4 @@ openai
 datasets
 pytest
 pandas
+pydot
