@@ -1,0 +1,21 @@
+// An example custom team (not one of the paper's), run with
+//     python run_experiment.py gsm8k teams/synth_refine.dot
+// Four workers answer on their own, a synthesizer merges their four reports, a refiner improves
+// the synthesis, and the manager decides after reading both. 7 nodes, so 7 calls: N = 7.
+// Draw it with Graphviz:  dot -Tpng teams/synth_refine.dot -o synth_refine.png
+digraph synth_refine {
+    rankdir=LR;
+
+    w0 [role=worker, stage=generate];
+    w1 [role=worker, stage=generate];
+    w2 [role=worker, stage=generate];
+    w3 [role=worker, stage=generate];
+
+    merge  [role=synthesizer];
+    polish [role=refiner];
+    boss   [role=manager, final=true, shape=doublecircle];
+
+    w0 -> merge;  w1 -> merge;  w2 -> merge;  w3 -> merge;
+    merge -> polish;
+    merge -> boss;  polish -> boss;    // boss reads the synthesis (Report 1), then the refinement (Report 2)
+}
