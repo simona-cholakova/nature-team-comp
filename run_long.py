@@ -1,9 +1,9 @@
-
 import argparse
 import json
 import random
 from pathlib import Path
 
+from src.architectures import BUILDERS
 from src.dot_teams import load_dot
 from src.contracts import NUMERIC
 from src.executors import AgentExecutor, make_chat
@@ -69,21 +69,66 @@ class Recording(AgentExecutor):
         return result
 
 
+def get_team(team_arg: str, parser: argparse.ArgumentParser):
+    """
+    Accept either:
+      - architecture:size, e.g. tree:5
+      - path to an existing DOT file
+    """
+
+    if ":" in team_arg:
+        architecture, size_text = team_arg.rsplit(":", 1)
+
+        if architecture not in BUILDERS:
+            parser.error(
+                f"Unknown architecture '{architecture}'. "
+                f"Available architectures: {', '.join(BUILDERS.keys())}"
+            )
+
+        try:
+            size = int(size_text)
+        except ValueError:
+            parser.error("Architecture size must be an integer.")
+
+        if size < 1:
+            parser.error("Architecture size must be positive.")
+
+        team = BUILDERS[architecture](size)
+
+        print(f"Generated architecture: {architecture}")
+        print(f"Requested size: {size}")
+
+        return team
+
+    team_path = Path(team_arg)
+
+    if not team_path.is_file():
+        parser.error(f"DOT file not found: {team_path}")
+
+    team = load_dot(team_path)
+
+    print(f"Loaded DOT file: {team_path}")
+
+    return team
+
+
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(
+        description="Run agent-team experiments with generated architectures or DOT files."
+    )
 
     parser.add_argument(
         "team",
-        help="Path to the DOT team file, e.g. teams/synth_refine.dot",
+        help="Architecture:size (e.g. tree:5) or path to a DOT file",
     )
 
     args = parser.parse_args()
 
-    team_path = Path(args.team)
-    team = load_dot(team_path)
+    team = get_team(args.team, parser)
 
-    print(f"Loaded team: {team.name}")
+    print(f"Team: {team.name}")
     print(f"Team budget: {team.budget}")
+    print(f"Number of nodes: {len(team.nodes)}")
     print(f"Models: {len(MODELS)}")
     print(f"Tasks per model: {len(KS) * N_ITEMS}")
 
@@ -104,6 +149,7 @@ def main():
         )
 
         safe_model = model.replace("/", "_").replace(":", "_")
+
         output_path = results_dir / (
             f"ledger_{team.name}_{safe_model}.jsonl"
         )
