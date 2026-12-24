@@ -69,6 +69,7 @@ class AgentExecutor:
     def run(self, prompt: str, seed: int, contract) -> AgentResult:
         messages = [{"role": "user", "content": INSTRUCTIONS + prompt}]
         reply = ""
+        seen = set()
         for step in range(self.max_steps):
             reply = self.chat(messages, make_seed(seed, step), min(contract.max_tokens, 200))
             action = _ACTION.search(reply)
@@ -77,12 +78,19 @@ class AgentExecutor:
             messages.append({"role": "assistant", "content": reply})
 
             if action:
-                observation = self._apply(action[1].lower(), action[2])
+                key = (action[1].lower(), action[2].strip())
+                if key in seen:
+                    observation = "You already did that. Read a new file or give the final answer."
+                else:
+                    observation = self._apply(*key)
+                seen.add(key)
             else:
                 answer = contract.parse(reply)
                 if answer is not None:
                     return AgentResult(reply, answer, step + 1, "answered", messages)
                 observation = "No action or final answer found. Follow the format."
+            if step >= self.max_steps - 3:
+                observation += "\nYou are almost out of steps. Give the FINAL answer now, in the required format."
             messages.append({"role": "user", "content": observation})
         return AgentResult(reply, None, self.max_steps, "max_steps", messages)
 
