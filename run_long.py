@@ -1,64 +1,42 @@
-import argparse
+# teams of agents on a toy ledger task of growing length K
+#   python run_long.py single star:4 teams/synth_refine.dot
 import json
+import os
 import random
-from pathlib import Path
+import sys
 
 from src.architectures import BUILDERS
-from src.dot_teams import load_dot
 from src.contracts import NUMERIC
+from src.dot_teams import load_dot
 from src.executors import AgentExecutor, make_chat
+from src.llm import BASE_URL
 from src.metrics import score
 from src.runner import run_team
 
-
-MODELS = [
-    "llama3.1:8b",
-    "ministral-3:8b",
-    "oamazonasgabriel/nemotron-nano-9b-v2:q4-km-16gbGPU",
-    "qwen2.5:7b",
-    "qwen3:8b",
-]
-
-API_URL = "http://localhost:11434/v1"
-API_KEY = "ollama"
-
-KS = [3, 5, 10, 20]
-N_ITEMS = 10
+MODEL = os.environ.get("MODEL", "qwen2.5:7b")
+API_URL = os.environ.get("API_URL", BASE_URL)
+API_KEY = os.environ.get("API_KEY", "ollama")
+KS = [3]
+N_ITEMS = 5
 
 
 def make_item(k: int, i: int) -> dict:
     rng = random.Random(f"ledger-{k}-{i}")
     files, balance = {}, 0
-
     for day in range(1, k + 1):
         lines = []
-
         for _ in range(3):
-            kind = rng.choice(["sale", "sale", "refund"])
-            amount = rng.randint(1, 99)
-
+            kind, amount = rng.choice(["sale", "sale", "refund"]), rng.randint(1, 99)
             balance += amount if kind == "sale" else -amount
             lines.append(f"{kind} {amount}")
-
         files[f"day{day}.txt"] = "\n".join(lines)
-
-    question = (
-        f"The files day1.txt to day{k}.txt hold transactions. "
-        "Sales add to the balance, refunds subtract. "
-        "What is the final balance, starting from 0?"
-    )
-
-    return {
-        "item_id": f"ledger-k{k}-{i}",
-        "question": question,
-        "gold": str(balance),
-        "files": files,
-    }
+    question = (f"The files day1.txt to day{k}.txt hold transactions. Sales add to the balance, "
+                "refunds subtract. What is the final balance, starting from 0?")
+    return {"item_id": f"ledger-k{k}-{i}", "question": question, "gold": str(balance), "files": files}
 
 
 class Recording(AgentExecutor):
-    """Records every node's AgentResult."""
-
+    """Keeps every node's result, so steps and traces can be logged."""
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.results = []
@@ -69,131 +47,43 @@ class Recording(AgentExecutor):
         return result
 
 
-def get_team(team_arg: str, parser: argparse.ArgumentParser):
-    """
-    Accept either:
-      - architecture:size, e.g. tree:5
-      - path to an existing DOT file
-    """
-
-    if ":" in team_arg:
-        architecture, size_text = team_arg.rsplit(":", 1)
-
-        if architecture not in BUILDERS:
-            parser.error(
-                f"Unknown architecture '{architecture}'. "
-                f"Available architectures: {', '.join(BUILDERS.keys())}"
-            )
-
-        try:
-            size = int(size_text)
-        except ValueError:
-            parser.error("Architecture size must be an integer.")
-
-        if size < 1:
-            parser.error("Architecture size must be positive.")
-
-        team = BUILDERS[architecture](size)
-
-        print(f"Generated architecture: {architecture}")
-        print(f"Requested size: {size}")
-
-        return team
-
-    team_path = Path(team_arg)
-
-    if not team_path.is_file():
-        parser.error(f"DOT file not found: {team_path}")
-
-    team = load_dot(team_path)
-
-    print(f"Loaded DOT file: {team_path}")
-
-    return team
+def load_team(spec: str):
+    """A .dot file, or a built-in name with its size, e.g. star:4 (single needs no size)."""
+    if spec.endswith(".dot"):
+        return load_dot(spec)
+    name, _, n = spec.partition(":")
+    if name not in BUILDERS or name == "diamond":  # diamond's planners never write FINAL
+        sys.exit(f"unknown or unsupported team: {name}")
+    if name != "single" and not n:
+        sys.exit(f"give a size, for example {name}:4")
+    return BUILDERS[name](int(n or 1))
 
 
-def main():
-    parser = argparse.ArgumentParser(
-        description="Run agent-team experiments with generated architectures or DOT files."
-    )
-
-    parser.add_argument(
-        "team",
-        help="Architecture:size (e.g. tree:5) or path to a DOT file",
-    )
-
-    args = parser.parse_args()
-
-    team = get_team(args.team, parser)
-
-    print(f"Team: {team.name}")
-    print(f"Team budget: {team.budget}")
-    print(f"Number of nodes: {len(team.nodes)}")
-    print(f"Models: {len(MODELS)}")
-    print(f"Tasks per model: {len(KS) * N_ITEMS}")
-
-    results_dir = Path("results")
-    results_dir.mkdir(exist_ok=True)
-
-    for model in MODELS:
-        print(f"\n{'=' * 60}")
-        print(f"MODEL: {model}")
-        print(f"TEAM: {team.name}")
-        print(f"{'=' * 60}")
-
-        chat = make_chat(
-            model,
-            base_url=API_URL,
-            api_key=API_KEY,
-            temperature=0.4,
-        )
-
-        safe_model = model.replace("/", "_").replace(":", "_")
-
-        output_path = results_dir / (
-            f"ledger_{team.name}_{safe_model}.jsonl"
-        )
-
-        with output_path.open("w", encoding="utf-8") as out:
-            for k in KS:
-                correct = 0
-
+def main() -> None:
+    teams = [load_team(spec) for spec in sys.argv[1:] or ["single"]]
+    chat = make_chat(MODEL, base_url=API_URL, api_key=API_KEY, temperature=0.4)
+    os.makedirs("results", exist_ok=True)
+    with open("results/ledger_dev.jsonl", "a") as out:
+        for k in KS:
+            for team in teams:
+                correct = covered = calls = 0
                 for i in range(N_ITEMS):
                     item = make_item(k, i)
-
-                    agent = Recording(
-                        item["files"],
-                        chat,
-                        max_steps=2 * k + 5,
-                    )
-
-                    row = run_team(
-                        team,
-                        item["question"],
-                        item["item_id"],
-                        contract=NUMERIC,
-                        executor=agent,
-                    )
-
+                    agent = Recording(item["files"], chat, max_steps=2 * k + 5)
+                    row = run_team(team, item["question"], item["item_id"],
+                                   contract=NUMERIC, executor=agent)
                     row = score(row, item, NUMERIC)
-
-                    row.update(
-                        k=k,
-                        model=model,
-                        team=team.name,
-                        steps=[r.steps for r in agent.results],
-                        stopped=[r.stopped for r in agent.results],
-                        traces=[r.trace for r in agent.results],
-                    )
-
+                    row.update(k=k, model=MODEL, steps=[r.steps for r in agent.results],
+                               stopped=[r.stopped for r in agent.results],
+                               traces=[r.trace for r in agent.results])
                     out.write(json.dumps(row) + "\n")
                     out.flush()
-
                     correct += row["Y"]
-
-                print(f"K={k}: {correct}/{N_ITEMS} correct")
-
-        print(f"Saved results to: {output_path}")
+                    covered += row["O"]
+                    calls += sum(row["steps"])
+                    print(f"  {team.name} {item['item_id']} gold={item['gold']} got={row['final_answer']}")
+                print(f"K={k} {team.name} N={team.budget}: Y={correct}/{N_ITEMS} "
+                      f"O={covered}/{N_ITEMS} calls/item={calls / N_ITEMS:.1f}")
 
 
 if __name__ == "__main__":

@@ -221,3 +221,8 @@ __marimo__/
 
 # Experiment outputs
 results/
+ollama/
+ollama_models/
+hf_cache/
+.venv-vllm/
+*.log
